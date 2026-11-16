@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createAggregator } from '@/aggregator/aggregator.js';
+import { createApp } from '@/app.js';
 import { connectDb, disconnectDb } from '@/config/db.js';
 import { env } from '@/config/env.js';
 import { createDeviceHub, DEVICE_PATH } from '@/device/device-hub.js';
@@ -23,13 +24,8 @@ for (const entry of aggregator.getAll()) {
   console.log(`Section ${entry.key}: ${cached}, next run ${entry.nextRunAt}`);
 }
 
-const server = createServer((req, res) => {
-  if (req.method === 'GET' && req.url === '/health') {
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }));
-    return;
-  }
-  res.writeHead(404).end();
-});
+const app = createApp();
+const server = createServer(app);
 
 const pendingWrites = new Set<Promise<void>>();
 
