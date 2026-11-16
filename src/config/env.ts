@@ -6,6 +6,7 @@ const EnvSchema = z.object({
   JOLPICA_BASE_URL: z.url().default('https://api.jolpi.ca/ergast/f1'),
   USER_AGENT: z.string().min(1).default('DeskHub/0.1.0'),
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\/.+/, 'must start with mongodb:// or mongodb+srv://'),
+  ADMIN_PASSWORD_HASH: z.string().regex(/^scrypt:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{86}$/, 'must be a valid scrypt hash'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
