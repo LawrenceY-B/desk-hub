@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
-import { after, before, beforeEach, describe, mock, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, mock, test } from 'node:test';
 import { createApp } from '@/app.js';
 import { SessionModel } from '@/models/session.model.js';
 import { useTestDatabase } from '@/test/db.js';
@@ -121,6 +121,48 @@ describe('auth routes (MongoDB)', () => {
         assert.equal(res.status, 200, `expected 200 for cookie ${cookie}`);
         assert.ok(sessionCookie(res));
       }
+    });
+  });
+
+  describe('POST /login rate limit', () => {
+    let limitedServer: Server;
+    let limitedUrl: string;
+
+    // A fresh app per test, so each starts with an empty limiter.
+    beforeEach(async () => {
+      ({ server: limitedServer, baseUrl: limitedUrl } = await listen(createApp()));
+    });
+
+    afterEach(() => close(limitedServer));
+
+    function login(password: unknown): Promise<Response> {
+      return fetch(`${limitedUrl}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+    }
+
+    test('blocks login after 5 wrong passwords, even with the right one', async (t) => {
+      if (!requireDb(t)) return;
+
+      for (let i = 0; i < 5; i++) assert.equal((await login('wrong-password')).status, 401);
+      const blocked = await login(TEST_PASSWORD);
+
+      assert.equal(blocked.status, 429);
+      assert.equal(((await blocked.json()) as ApiFailure).error.code, 'RATE_LIMITED');
+      assert.ok(blocked.headers.get('retry-after'));
+      assert.equal(await SessionModel.countDocuments(), 0);
+    });
+
+    test('successful logins and invalid bodies do not count towards the limit', async (t) => {
+      if (!requireDb(t)) return;
+
+      for (let i = 0; i < 5; i++) assert.equal((await login(TEST_PASSWORD)).status, 200);
+      for (let i = 0; i < 5; i++) assert.equal((await login('')).status, 400);
+      for (let i = 0; i < 4; i++) assert.equal((await login('wrong-password')).status, 401);
+
+      assert.equal((await login(TEST_PASSWORD)).status, 200);
     });
   });
 

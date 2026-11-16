@@ -1,7 +1,7 @@
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { errorHandler } from '@/middleware/error.js';
-import { authRouter } from '@/routes/auth.routes.js';
+import { createAuthRouter } from '@/routes/auth.routes.js';
 import { ApiError } from '@/utils/errors.js';
 import { sendSuccess } from '@/utils/response.js';
 
@@ -14,7 +14,7 @@ export function createApp(): express.Express {
     sendSuccess(res, { ok: true });
   });
 
-  app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/auth', createAuthRouter());
 
   app.use((_req, _res, next) => {
     next(new ApiError(404, 'NOT_FOUND', 'Route not found'));
