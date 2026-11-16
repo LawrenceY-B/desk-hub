@@ -61,17 +61,18 @@ Rule: only the backend talks to third parties and holds secrets. The display and
 3. ✅ F1 service: next race, last result, past rounds, results by circuit, standings
 4. ✅ Track outlines (`npm run build:tracks`, `getTrackOutline`)
 5. ✅ Refresh schedule logic, with unit tests (`src/providers/f1.schedule.ts`, `npm test`)
-6. Aggregator payload and device WebSocket ← **start here**
+6. ✅ Aggregator payload and device WebSocket
 7. ✅ F1 MCP tools (same structure as the `lyb-cedi-market` MCP server)
-8. Test in Claude Desktop ← **start here**
+8. ✅ Test in Claude Desktop
 
-Then: web API v1 (auth, display config and snapshot, watchlist, tasks) → Jarvis text chat → Siri Shortcut endpoint.
+Then: web API v1 (✅ auth; display config and snapshot ← **start here**; watchlist; tasks) → Jarvis text chat → Siri Shortcut endpoint.
 
 ## Project layout
 
 ```
 src/
-  index.ts       entry point
+  index.ts       entry point: connects Mongo, starts the aggregator, mounts the app and the device hub on one HTTP server
+  app.ts         `createApp()`: Express middleware, routers under `/api/v1`, 404 and error handler
   config/        env loading and validation (zod)
   types/         shared types (F1, payload, sections)
   clients/       thin HTTP clients for third parties (Jolpica first)
@@ -81,20 +82,25 @@ src/
   models/        Mongoose schemas (one per collection)
   services/      business logic, no Express or MCP code
   data/          generated data (track outlines); never edit by hand
-  scripts/       build-time scripts (build-tracks.ts)
+  scripts/       build-time and admin scripts (build-tracks, device:*, auth:hash-password)
   controllers/   Express handlers
-  routes/        Express routers
+  routes/        Express routers (`create*Router()` factories, mounted in `app.ts`)
+  middleware/    error handler, `requireAuth`, rate limiters
   mcp/           MCP server: `server.ts` (createServer + instructions), `stdio.ts` (entry), `format.ts`, `tools/`
   utils/         small helpers
   test/          shared test helpers
 ```
 
-Scripts: `npm run dev` (tsx watch, loads `.env`), `npm run typecheck`, `npm test` (node:test via tsx, `*.test.ts` next to the code), `npm run build:tracks` (regenerates track outlines), `npm run device:create -- "Name"` (prints a device key once; only its SHA-256 hash is stored), `npm run device:list`, `npm run mcp` (MCP server over stdio from source; `npm run mcp:start` runs the build), `npm run device:revoke -- <id or exact name>` (sets `revokedAt`; the hub re-checks connected devices each heartbeat and closes them with 4001), `npm run build` (cleans `build/`, compiles with `tsconfig.build.json`, which leaves out tests, `src/test` and `src/scripts`, then tsc-alias rewrites `@/` to relative paths), `npm start`.
+Scripts: `npm run dev` (tsx watch, loads `.env`), `npm run typecheck`, `npm test` (node:test via tsx, `*.test.ts` next to the code), `npm run build:tracks` (regenerates track outlines), `npm run device:create -- "Name"` (prints a device key once; only its SHA-256 hash is stored), `npm run device:list`, `npm run mcp` (MCP server over stdio from source; `npm run mcp:start` runs the build), `npm run device:revoke -- <id or exact name>` (sets `revokedAt`; the hub re-checks connected devices each heartbeat and closes them with 4001), `npm run auth:hash-password` (prompts for the web app password without echo and prints `ADMIN_PASSWORD_HASH=…` for `.env`), `npm run build` (cleans `build/`, compiles with `tsconfig.build.json`, which leaves out tests, `src/test` and `src/scripts`, then tsc-alias rewrites `@/` to relative paths), `npm start`.
 Local MongoDB runs in Docker: `docker compose up -d` (`compose.yaml`, `mongo:7`, bound to 127.0.0.1, `mongo-data` volume). `MONGODB_URI` is required; tests use `.env.test` (committed, no secrets). DB tests call `useTestDatabase(name)` from `src/test/db.ts`, which gives each test file its own `desk-hub-test-<name>` database (files run in parallel) and skips when Mongo is down.
-Node 22+, TypeScript 6, ESM (`"type": "module"`, NodeNext). Express, Mongoose and the MCP SDK get added in the steps that need them.
+Node 22+, TypeScript 6, ESM (`"type": "module"`, NodeNext). Express 5, Mongoose 9, the MCP SDK v2, cookie-parser and express-rate-limit are installed. Formatting comes from `.editorconfig` (2 spaces).
 
 ## Status
 
-Steps 1–7 done. Step 6's `config.changed`, `jarvis.*`, `alert.*` and `task.done` wait for the web API and Jarvis. Next: step 8, register the MCP server in Claude Desktop and try it.
+Steps 1–8 done. Step 6's `config.changed`, `jarvis.*`, `alert.*` and `task.done` wait for the web API and Jarvis. Web API v1 auth is done; next: display config and snapshot, then watchlist, then tasks.
+
+API notes: `sendSuccess(res, data, { meta, status })` builds the success envelope; throw `ApiError(status, code, message, details?)` for errors (zod issues go in `details`). The error handler keeps Express's own 4xx errors (bad JSON 400, body too large 413) and turns anything else into a generic 500 `INTERNAL`, logging the full error. Express 5 forwards errors thrown in async handlers.
+
+Auth notes: one user. `ADMIN_PASSWORD_HASH` (scrypt, `scrypt:<salt>:<hash>` base64url) lives in `.env`; `.env.test` holds the hash of `test-password-123`. Login creates a session: a random `dhs_` token in an httpOnly, SameSite=Lax `dh_session` cookie (Secure in production), with only its SHA-256 hash in the `sessions` collection, which expires after 30 days via a TTL index (`expiresAt` must be a `Date`). Routes: `POST /api/v1/auth/login`, `POST /logout` (idempotent), `GET /me`. Protect routers with `requireAuth`. Failed logins (401 only) are limited to 5 per 15 minutes, in memory. Before deploying behind a proxy, set `app.set('trust proxy', 1)` or the limiter sees one IP.
 
 MCP notes: SDK v2 (`@modelcontextprotocol/server`, client in devDependencies for tests). Six read-only F1 tools; current-season tools read the aggregator's Mongo cache via `services/f1-read.service.ts` and fall back to a live fetch. `connectDb` logs to stderr so it is safe over stdio. Register with the absolute node path and `--env-file` (Claude Desktop's PATH may resolve an old node): `node --env-file=<repo>/.env <repo>/build/mcp/stdio.js`; rebuild after changes.
