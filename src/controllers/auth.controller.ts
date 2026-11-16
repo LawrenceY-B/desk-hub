@@ -26,3 +26,7 @@ export const logoutController: RequestHandler = async (req, res) => {
   res.clearCookie(SESSION_COOKIE, sessionCookieOptions());
   sendSuccess(res, { loggedOut: true });
 };
+
+export const meController: RequestHandler = (_req, res) => {
+  sendSuccess(res, { loggedIn: true });
+};

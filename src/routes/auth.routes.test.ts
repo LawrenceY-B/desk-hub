@@ -123,4 +123,39 @@ describe('auth routes (MongoDB)', () => {
       }
     });
   });
+
+  describe('GET /me (requireAuth)', () => {
+    function me(cookie?: string): Promise<Response> {
+      return fetch(`${baseUrl}/api/v1/auth/me`, { headers: cookie ? { cookie } : {} });
+    }
+
+    test('returns 200 with a live session', async (t) => {
+      if (!requireDb(t)) return;
+      const cookie = sessionCookie(await post('/login', { password: TEST_PASSWORD }))!.split(';')[0]!;
+
+      const res = await me(cookie);
+
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { success: true, data: { loggedIn: true } });
+    });
+
+    test('returns 401 after logout', async (t) => {
+      if (!requireDb(t)) return;
+      const cookie = sessionCookie(await post('/login', { password: TEST_PASSWORD }))!.split(';')[0]!;
+      await post('/logout', undefined, cookie);
+
+      assert.equal((await me(cookie)).status, 401);
+    });
+
+    test('returns 401 UNAUTHENTICATED for missing, unknown and malformed cookies', async (t) => {
+      if (!requireDb(t)) return;
+
+      // cookie-parser turns "j:" values into objects, which must not crash the check.
+      for (const cookie of [undefined, 'dh_session=dhs_unknown', 'dh_session=', 'dh_session=j:{"a":1}', 'other=1']) {
+        const res = await me(cookie);
+        assert.equal(res.status, 401, `expected 401 for cookie ${cookie}`);
+        assert.equal(((await res.json()) as ApiFailure).error.code, 'UNAUTHENTICATED');
+      }
+    });
+  });
 });
