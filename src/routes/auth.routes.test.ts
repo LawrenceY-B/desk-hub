@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
+import { after, before, beforeEach, describe, mock, test } from 'node:test';
+import { createApp } from '@/app.js';
+import { SessionModel } from '@/models/session.model.js';
+import { useTestDatabase } from '@/test/db.js';
+import { close, listen } from '@/test/http.js';
+import type { ApiFailure, ApiSuccess } from '@/types/api.js';
+
+// Matches ADMIN_PASSWORD_HASH in .env.test.
+const TEST_PASSWORD = 'test-password-123';
+
+let server: Server;
+let baseUrl: string;
+
+function post(path: string, body?: unknown, cookie?: string): Promise<Response> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (cookie) headers.cookie = cookie;
+  return fetch(`${baseUrl}/api/v1/auth${path}`, {
+    method: 'POST',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+function sessionCookie(res: Response): string | undefined {
+  return res.headers.getSetCookie().find((c) => c.startsWith('dh_session='));
+}
+
+describe('auth routes (MongoDB)', () => {
+  const { isConnected, requireDb } = useTestDatabase('auth-routes');
+
+  before(async () => {
+    ({ server, baseUrl } = await listen(createApp()));
+  });
+
+  after(() => close(server));
+
+  beforeEach(async () => {
+    mock.method(console, 'warn', () => {});
+    mock.method(console, 'error', () => {});
+    if (isConnected()) await SessionModel.deleteMany({});
+  });
+
+  describe('POST /login', () => {
+    test('the right password sets an httpOnly session cookie and keeps the token out of the body', async (t) => {
+      if (!requireDb(t)) return;
+      const res = await post('/login', { password: TEST_PASSWORD });
+      const text = await res.text();
+      const cookie = sessionCookie(res);
+
+      assert.equal(res.status, 200);
+      assert.ok(cookie);
+      assert.match(cookie, /^dh_session=dhs_[\w-]{43};/);
+      assert.match(cookie, /; HttpOnly/);
+      assert.match(cookie, /; SameSite=Lax/);
+      assert.match(cookie, /; Path=\//);
+      assert.match(cookie, /; Expires=/);
+
+      const body = JSON.parse(text) as ApiSuccess<{ expiresAt: string }>;
+      assert.equal(body.success, true);
+      assert.equal(new Date(body.data.expiresAt).toISOString(), body.data.expiresAt);
+      assert.ok(!text.includes('dhs_'));
+      assert.equal(await SessionModel.countDocuments(), 1);
+    });
+
+    test('a wrong password returns 401 and creates no session', async (t) => {
+      if (!requireDb(t)) return;
+      const res = await post('/login', { password: 'not-the-password' });
+
+      assert.equal(res.status, 401);
+      assert.equal(((await res.json()) as ApiFailure).error.code, 'INVALID_CREDENTIALS');
+      assert.equal(sessionCookie(res), undefined);
+      assert.equal(await SessionModel.countDocuments(), 0);
+    });
+
+    test('an invalid body returns 400 VALIDATION with details', async (t) => {
+      if (!requireDb(t)) return;
+
+      for (const body of [undefined, {}, { password: '' }, { password: 123 }, { password: 'x'.repeat(201) }]) {
+        const res = await post('/login', body);
+        const json = (await res.json()) as ApiFailure;
+
+        assert.equal(res.status, 400, `expected 400 for ${JSON.stringify(body)}`);
+        assert.equal(json.error.code, 'VALIDATION');
+        assert.ok(Array.isArray(json.error.details));
+      }
+      assert.equal(await SessionModel.countDocuments(), 0);
+    });
+  });
+
+  describe('POST /logout', () => {
+    test('deletes the session and clears the cookie', async (t) => {
+      if (!requireDb(t)) return;
+      const login = await post('/login', { password: TEST_PASSWORD });
+      const cookie = sessionCookie(login)!.split(';')[0]!;
+
+      const res = await post('/logout', undefined, cookie);
+
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { success: true, data: { loggedOut: true } });
+      assert.match(sessionCookie(res) ?? '', /^dh_session=;.*Expires=Thu, 01 Jan 1970/);
+      assert.equal(await SessionModel.countDocuments(), 0);
+    });
+
+    test('only logs out the session in the cookie', async (t) => {
+      if (!requireDb(t)) return;
+      const first = sessionCookie(await post('/login', { password: TEST_PASSWORD }))!.split(';')[0]!;
+      await post('/login', { password: TEST_PASSWORD });
+
+      await post('/logout', undefined, first);
+
+      assert.equal(await SessionModel.countDocuments(), 1);
+    });
+
+    test('succeeds without a cookie or with an unknown one', async (t) => {
+      if (!requireDb(t)) return;
+
+      for (const cookie of [undefined, 'dh_session=dhs_unknown', 'dh_session=garbage']) {
+        const res = await post('/logout', undefined, cookie);
+        assert.equal(res.status, 200, `expected 200 for cookie ${cookie}`);
+        assert.ok(sessionCookie(res));
+      }
+    });
+  });
+});
