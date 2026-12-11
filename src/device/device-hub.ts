@@ -3,7 +3,14 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { z } from 'zod';
-import type { DeviceConfig, DeviceHub, DeviceHubDeps, DeviceIdentity, ServerMessage } from '@/types/device.js';
+import type {
+  DeviceConfig,
+  DeviceHub,
+  DeviceHubDeps,
+  DeviceIdentity,
+  ServerMessage,
+  TaskDoneResult,
+} from '@/types/device.js';
 import type { DisplayConfig } from '@/types/display.js';
 import type { CacheEntry, SectionKey } from '@/types/section.js';
 import { buildSnapshot, toDeviceConfig, toSectionPayload } from './payload.js';
@@ -119,7 +126,33 @@ export function createDeviceHub(server: Server, deps: DeviceHubDeps): DeviceHub 
       client.lastAckSeq = message.seq;
       return;
     }
+    if (message.type === 'task.done' && deps.onTaskDone) {
+      void handleTaskDone(client, message.taskId, deps.onTaskDone);
+      return;
+    }
     deps.log(`device "${client.device.name}" sent ${message.type}, not supported yet`);
+  }
+
+  // On failure the device's list is out of date (e.g. the task was deleted on the web), so resend the current one.
+  async function handleTaskDone(
+    client: Client,
+    taskId: string,
+    markDone: (taskId: string) => Promise<TaskDoneResult>,
+  ): Promise<void> {
+    let result: TaskDoneResult;
+    try {
+      result = await markDone(taskId);
+    } catch (err) {
+      deps.log(`device "${client.device.name}" task.done ${taskId} failed: ${err instanceof Error ? err.message : String(err)}`);
+      result = { ok: false, reason: 'error' };
+    }
+
+    const generatedAt = deps.now().toISOString();
+    send(client.socket, { type: 'task.result', epoch, seq, generatedAt, taskId, ...result });
+    if (result.ok) return;
+
+    const todo = deps.aggregator.getAll().find((entry) => entry.key === 'todo');
+    if (todo) send(client.socket, { type: 'section', epoch, seq, generatedAt, key: 'todo', section: toSectionPayload(todo) });
   }
 
   // The cache changes when anything in the full data changes; only push when what the display shows changed.

@@ -62,7 +62,12 @@ export interface ConfigChangedMessage extends ServerMessageBase {
   config: DeviceConfig;
 }
 
-export type ServerMessage = SnapshotMessage | SectionMessage | ResumeMessage | ConfigChangedMessage;
+export type TaskDoneResult = { ok: true } | { ok: false; reason: 'not-found' | 'error' };
+
+// A reply to one device: it carries the current seq but never advances it.
+export type TaskResultMessage = ServerMessageBase & { type: 'task.result'; taskId: string } & TaskDoneResult;
+
+export type ServerMessage = SnapshotMessage | SectionMessage | ResumeMessage | ConfigChangedMessage | TaskResultMessage;
 
 export interface DeviceHubDeps {
   aggregator: Pick<Aggregator, 'getAll' | 'on' | 'off'>;
@@ -70,6 +75,7 @@ export interface DeviceHubDeps {
   authenticate: (key: string) => Promise<DeviceIdentity | null>;
   onSeen?: (device: DeviceIdentity) => void;
   isActive?: (deviceId: string) => Promise<boolean>;
+  onTaskDone?: (taskId: string) => Promise<TaskDoneResult>;
   heartbeatMs: number;
   now: () => Date;
   log: (message: string) => void;

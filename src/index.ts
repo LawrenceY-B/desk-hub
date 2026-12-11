@@ -9,6 +9,7 @@ import { createMarketsProvider } from '@/providers/markets.provider.js';
 import { createTodoProvider } from '@/providers/todo.provider.js';
 import { authenticateDevice, isDeviceActive, markDeviceSeen } from '@/services/device.service.js';
 import { getDisplayConfig } from '@/services/display-config.service.js';
+import { setTaskDone } from '@/services/task.service.js';
 import type { SectionKey } from '@/types/section.js';
 
 const HEARTBEAT_MS = 30_000;
@@ -48,6 +49,12 @@ const pendingWrites = new Set<Promise<void>>();
 const deviceHub = createDeviceHub(server, {
   aggregator,
   config: await getDisplayConfig(),
+  onTaskDone: async (taskId) => {
+    const result = await setTaskDone(taskId, true, new Date());
+    if (!result.ok) return result;
+    refreshSection('todo');
+    return { ok: true };
+  },
   authenticate: authenticateDevice,
   isActive: isDeviceActive,
   onSeen: (device) => {

@@ -359,3 +359,59 @@ describe('config', () => {
     assert.deepEqual(messages[0]?.type === 'snapshot' && messages[0].config, { sections: ['f1', 'mkt'] });
   });
 });
+
+describe('task.done', () => {
+  async function tapDone(result: () => Promise<{ ok: true } | { ok: false; reason: 'not-found' | 'error' }>) {
+    const taps: string[] = [];
+    const { url, aggregator } = await start({
+      onTaskDone: (taskId) => {
+        taps.push(taskId);
+        return result();
+      },
+    });
+    const { socket, messages } = connect(url);
+    await opened(socket);
+    await until(() => messages.length === 1);
+    socket.send(JSON.stringify({ type: 'task.done', taskId: 't1' }));
+    return { taps, messages, aggregator };
+  }
+
+  test('a successful tap gets task.result ok, without advancing seq', async () => {
+    const { taps, messages, aggregator } = await tapDone(async () => ({ ok: true }));
+    await until(() => messages.length === 2);
+
+    assert.deepEqual(taps, ['t1']);
+    assert.deepEqual(messages[1], { type: 'task.result', epoch: 'e1', seq: 0, generatedAt: NOW.toISOString(), taskId: 't1', ok: true });
+
+    aggregator.emit(todoEntry({ round: 22 }, 'h2'));
+    await until(() => messages.length === 3);
+    assert.deepEqual([messages[2]?.type, messages[2]?.seq], ['section', 1]);
+  });
+
+  test('a task that no longer exists gets not-found, then the current list', async () => {
+    const { messages } = await tapDone(async () => ({ ok: false, reason: 'not-found' }));
+    await until(() => messages.length === 3);
+
+    assert.deepEqual(messages[1], {
+      type: 'task.result',
+      epoch: 'e1',
+      seq: 0,
+      generatedAt: NOW.toISOString(),
+      taskId: 't1',
+      ok: false,
+      reason: 'not-found',
+    });
+    assert.equal(messages[2]?.type, 'section');
+    assert.equal(messages[2]?.seq, 0);
+    assert.deepEqual(messages[2]?.type === 'section' && [messages[2].key, messages[2].section.data], ['todo', { round: 21 }]);
+  });
+
+  test('a failure while saving gets error, then the current list, and is logged', async () => {
+    const { messages } = await tapDone(async () => Promise.reject(new Error('mongo down')));
+    await until(() => messages.length === 3);
+
+    assert.equal(messages[1]?.type === 'task.result' && !messages[1].ok && messages[1].reason, 'error');
+    assert.equal(messages[2]?.type, 'section');
+    assert.ok(logs.some((l) => l.includes('task.done t1 failed: mongo down')));
+  });
+});
