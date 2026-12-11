@@ -1,3 +1,5 @@
+import type { Aggregator } from '@/types/aggregator.js';
+
 export interface GseStock {
   symbol: string;
   name: string | null;
@@ -11,4 +13,28 @@ export interface GseStock {
 export interface GseStockList {
   date: string;
   stocks: GseStock[];
+}
+
+export interface MarketsSection {
+  stocks: GseStockList;
+}
+
+export interface MarketsProviderDeps {
+  fetchGseStocks: () => Promise<GseStockList>;
+}
+
+export interface MarketsScheduleInput {
+  now: Date;
+  consecutiveFailures: number;
+  retryAt: Date | null;
+}
+
+export interface StockList {
+  date: string;
+  stale: boolean;
+  stocks: GseStock[];
+}
+
+export interface MarketsDeps {
+  aggregator: Pick<Aggregator, 'getEntry'>;
 }
