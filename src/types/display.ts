@@ -58,6 +58,27 @@ export interface WebSnapshot {
   sections: SectionsPayload;
 }
 
+export interface DisplaySectionConfig {
+  key: SectionKey;
+  enabled: boolean;
+}
+
+export interface DisplayConfig {
+  sections: DisplaySectionConfig[];
+  updatedAt: string | null;
+}
+
+export interface StoredSectionConfig {
+  key: string;
+  enabled: boolean;
+}
+
+export interface DisplayConfigRecord {
+  _id: string;
+  sections: StoredSectionConfig[];
+  updatedAt: string;
+}
+
 export interface DisplayDeps {
   aggregator: Pick<Aggregator, 'getAll'>;
   now: () => Date;
