@@ -50,7 +50,7 @@ Rule: only the backend talks to third parties and holds secrets. The display and
 ## Data sources
 
 - **Jolpica F1** (`https://api.jolpi.ca/ergast/f1/`): send a custom User-Agent (`DeskHub/0.1.0`). Limits about 4 req/s burst and 500/hour, so cache everything and handle 429. URLs end in `/` or `.json`. Use `current`, `next`, `last` shortcuts. Every number is a string; nesting is deep (`MRData...`); sessions are optional and differ on sprint weekends; dates and times are split; expect `nextRace: null` in the off-season.
-- **GSE and T-bills:** Lawrence's own API (see the `treasury-bills` repo). It rate-limits (429), so always read from the cache.
+- **GSE and T-bills:** Lawrence's own API (`treasury-bills` repo, `~/Desktop/BackendProjects/webscraping/treasury-bills`), `GSE_API_URL` (default `https://treasury-bills.onrender.com`). Public, no key. Render free tier: a cold start can take 20s+, so the client waits up to 90s. Its rate limiter is meant to be on (429) but currently isn't applied; handle 429 anyway and always read from the cache. Endpoints used: `/api/gse/stocks` (stocks that traded on the latest day; `{ success, data: [...], meta: { date } }`), `/api/gse/market` (`gseCI`, `gseFSI` with value/change/changePercent), `/api/get-all-tbill` (every stored auction: the auction date is in `days` as "30 Nov 2026", tenor in `securityType` as "91 DAY BILL", rates are strings, rows unsorted). The data comes from a GitHub Action that scrapes the previous day's close Mon–Sat at 09:00 UTC, often hours late (T-bills on Sat and Mon).
 - **Track outlines:** `bacinger/f1-circuits` GeoJSON (MIT, credit in README). Map to Jolpica circuits by nearest lat/long, simplify to 60–100 points, precompute at build time.
 - **Football and NBA:** provider not chosen yet.
 
@@ -65,7 +65,7 @@ Rule: only the backend talks to third parties and holds secrets. The display and
 7. ✅ F1 MCP tools (same structure as the `lyb-cedi-market` MCP server)
 8. ✅ Test in Claude Desktop
 
-Then: web API v1 (✅ auth; ✅ display config and snapshot; watchlist ← **start here**; tasks) → Jarvis text chat → Siri Shortcut endpoint.
+Then: web API v1 (✅ auth; ✅ display config and snapshot; ✅ markets and watchlist; tasks ← **start here**) → Jarvis text chat → Siri Shortcut endpoint.
 
 ## Project layout
 
@@ -75,7 +75,7 @@ src/
   app.ts         `createApp()`: Express middleware, routers under `/api/v1`, 404 and error handler
   config/        env loading and validation (zod)
   types/         shared types (F1, payload, sections)
-  clients/       thin HTTP clients for third parties (Jolpica first)
+  clients/       thin HTTP clients for third parties (Jolpica, treasury-bills)
   providers/     one SectionProvider per section
   aggregator/    runs providers on schedule, caches to Mongo, emits `section` events
   device/        device WebSocket hub (`/device`), payload builders, `display/` mappers (full cache data → what each screen shows)
@@ -97,7 +97,7 @@ Node 22+, TypeScript 6, ESM (`"type": "module"`, NodeNext). Express 5, Mongoose 
 
 ## Status
 
-Steps 1–8 done. Step 6's `jarvis.*`, `alert.*` and `task.done` wait for the web API and Jarvis. Web API v1 auth, display snapshot and display config are done; next: watchlist, then tasks.
+Steps 1–8 done. Step 6's `jarvis.*`, `alert.*` and `task.done` wait for the web API and Jarvis. Web API v1 auth, display snapshot and config, and markets (provider, stock list, watchlist, Markets screen data) are done; next: tasks.
 
 API notes: `sendSuccess(res, data, { meta, status })` builds the success envelope; throw `ApiError(status, code, message, details?)` for errors (zod issues go in `details`). The error handler keeps Express's own 4xx errors (bad JSON 400, body too large 413) and turns anything else into a generic 500 `INTERNAL`, logging the full error. Express 5 forwards errors thrown in async handlers.
 
@@ -106,5 +106,7 @@ Auth notes: one user. `ADMIN_PASSWORD_HASH` (scrypt, `scrypt:<salt>:<hash>` base
 App deps: `createApp(deps: AppDeps)` is required; `index.ts` passes the aggregator, `now` and `onConfigChanged`. Route factories and controllers that need deps are `create*(deps)` factories. Tests use `fakeAppDeps(entries?, overrides?)` from `src/test/app.ts`.
 
 Display notes (all behind `requireAuth`): `GET /api/v1/display/snapshot` returns `{ generatedAt, sections }` built with the device's `toSectionPayload`, so web and display can't drift (no `epoch`/`seq`). Config is one global document (`_id: 'display'`): `sections: [{ key, enabled }]`, order is array order, no brightness and no per-device config. `GET /config` returns a computed default (all enabled, `updatedAt: null`) without saving it; stored configs are normalized on read (removed keys dropped, new keys appended disabled). `PUT /config` validates with `DisplayConfigBody` (every key once, at least one enabled), saves, then calls `onConfigChanged`, which `index.ts` wires to `deviceHub.sendConfig`. The hub keeps the current config in memory, sends only changes the display can see as `config.changed`, and bumps `seq` for them so a resuming device can't skip one. Not handled yet: a stored config whose only enabled section was removed from the code normalizes to all disabled.
+
+Markets notes: the `mkt` provider fetches stocks, the GSE indices and T-bills (zod-validated in `clients/treasury-bills.ts`) plus the saved watchlist, all in one `Promise.all`; any failure fails the whole run, so the cache keeps the last good data. Schedule (`providers/markets.schedule.ts`): always at 10:00, 13:00 and 18:00 UTC, Mon–Sat; failures back off 5 min doubling to 1 h, only inside that window; a 429 waits for `Retry-After` but not less than the next slot. `GET /api/v1/markets/stocks` returns `{ date, stale, stocks }` from the `mkt` cache (503 `MARKETS_UNAVAILABLE` before the first fetch); the web app's ticker picker uses it. Watchlist: one global document (`_id: 'watchlist'`), `tickers` in order, 0–5 (the Markets card's rows), trimmed and uppercased, no duplicates, empty by default (`updatedAt: null`, not saved). `PUT /api/v1/markets/watchlist` only checks *newly added* tickers against the current stock list (saved tickers that stop trading are kept and show as no data); adding before the first fetch is 503. `watchlist.service` returns a result union (`ok`, or `reason: 'unknown-tickers' | 'stocks-unavailable'`) instead of throwing HTTP errors. A successful save calls `onWatchlistChanged`, which `index.ts` wires to a fire-and-forget `aggregator.refresh('mkt')`, so the cache holds the watchlist next to the prices and the mapper stays pure. The `mkt` display mapper sends `{ date, gseCI, gseFSI, watchlist: [{ symbol, price, changePercent }], tbills: [{ tenor, rate, change, auctionDate }] }`: T-bill `rate` is the latest auction's `interestRate` and `change` is the difference from the previous auction. The design's Portfolio card is dropped; the GSE Financial Stock Index takes its place. Tests that need a section with no display mapper use `todo` or `dev`.
 
 MCP notes: SDK v2 (`@modelcontextprotocol/server`, client in devDependencies for tests). Six read-only F1 tools; current-season tools read the aggregator's Mongo cache via `services/f1-read.service.ts` and fall back to a live fetch. `connectDb` logs to stderr so it is safe over stdio. Register with the absolute node path and `--env-file` (Claude Desktop's PATH may resolve an old node): `node --env-file=<repo>/.env <repo>/build/mcp/stdio.js`; rebuild after changes.
