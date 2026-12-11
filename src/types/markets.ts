@@ -37,4 +37,21 @@ export interface StockList {
 
 export interface MarketsDeps {
   aggregator: Pick<Aggregator, 'getEntry'>;
+  now: () => Date;
 }
+
+export interface Watchlist {
+  tickers: string[];
+  updatedAt: string | null;
+}
+
+export interface WatchlistRecord {
+  _id: string;
+  tickers: string[];
+  updatedAt: string;
+}
+
+export type SaveWatchlistResult =
+  | { ok: true; watchlist: Watchlist }
+  | { ok: false; reason: 'unknown-tickers'; tickers: string[] }
+  | { ok: false; reason: 'stocks-unavailable' };
