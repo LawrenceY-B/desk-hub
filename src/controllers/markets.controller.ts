@@ -53,6 +53,7 @@ export function createPutWatchlistController(deps: MarketsDeps): RequestHandler 
         { code: 'custom', path: ['tickers'], message: `Not trading on the GSE: ${result.tickers.join(', ')}` },
       ]);
     }
+    deps.onWatchlistChanged();
     sendSuccess(res, result.watchlist);
   };
 }

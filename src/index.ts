@@ -30,6 +30,11 @@ const app = createApp({
   aggregator,
   now: () => new Date(),
   onConfigChanged: (config) => deviceHub.sendConfig(config),
+  onWatchlistChanged: () => {
+    aggregator.refresh('mkt').catch((err: unknown) => {
+      console.error(`Could not refresh mkt after a watchlist change: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  },
 });
 const server = createServer(app);
 

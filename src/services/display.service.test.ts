@@ -6,7 +6,7 @@ import { buildWebSnapshot } from './display.service.js';
 
 function makeEntry(overrides: Partial<CacheEntry<unknown>> = {}): CacheEntry<unknown> {
   return {
-    key: 'mkt',
+    key: 'todo',
     data: { price: 1 },
     hash: null,
     fetchedAt: '2026-12-11T10:00:00.000Z',
@@ -29,14 +29,14 @@ describe('buildWebSnapshot', () => {
   });
 
   test('matches the sections a device snapshot would carry', () => {
-    const entries = [makeEntry(), makeEntry({ key: 'todo', data: null, stale: true, fetchedAt: null, asOf: null })];
+    const entries = [makeEntry(), makeEntry({ key: 'dev', data: null, stale: true, fetchedAt: null, asOf: null })];
     const web = buildWebSnapshot(entries, now);
 
     assert.equal(web.generatedAt, now.toISOString());
     assert.deepEqual(web.sections, buildSnapshot(entries, { sections: [] }, 'e', 0, now).sections);
-    assert.equal(web.sections.todo?.data, null);
-    assert.equal(web.sections.todo?.hash, null);
-    assert.equal(web.sections.todo?.stale, true);
+    assert.equal(web.sections.dev?.data, null);
+    assert.equal(web.sections.dev?.hash, null);
+    assert.equal(web.sections.dev?.stale, true);
   });
 
   test('leaves out epoch and seq', () => {

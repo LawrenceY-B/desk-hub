@@ -7,6 +7,7 @@ export function fakeAppDeps(entries: CacheEntry<unknown>[] = [], overrides: Part
     aggregator: { getAll: () => entries, getEntry: (key) => entries.find((entry) => entry.key === key) },
     now: () => now,
     onConfigChanged: () => {},
+    onWatchlistChanged: () => {},
     ...overrides,
   };
 }

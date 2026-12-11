@@ -17,10 +17,12 @@ export interface GseStockList {
 
 export interface MarketsSection {
   stocks: GseStockList;
+  watchlist: string[];
 }
 
 export interface MarketsProviderDeps {
   fetchGseStocks: () => Promise<GseStockList>;
+  getWatchlist: () => Promise<{ tickers: string[] }>;
 }
 
 export interface MarketsScheduleInput {
@@ -38,6 +40,7 @@ export interface StockList {
 export interface MarketsDeps {
   aggregator: Pick<Aggregator, 'getEntry'>;
   now: () => Date;
+  onWatchlistChanged: () => void;
 }
 
 export interface Watchlist {

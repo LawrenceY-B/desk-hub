@@ -50,6 +50,17 @@ export interface F1Display {
   standings: F1DisplayStandings | null;
 }
 
+export interface MarketsDisplayRow {
+  symbol: string;
+  price: number | null;
+  changePercent: number | null;
+}
+
+export interface MarketsDisplay {
+  date: string;
+  watchlist: MarketsDisplayRow[];
+}
+
 export type DisplayMapper = (data: unknown) => unknown;
 export type DisplayMappers = Partial<Record<SectionKey, DisplayMapper>>;
 

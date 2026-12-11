@@ -14,9 +14,9 @@ import { createDeviceHub } from './device-hub.js';
 const KEY = 'dh_test-key';
 const NOW = new Date('2026-11-14T12:00:00.000Z');
 
-// 'mkt' has no display mapper yet, so its data reaches the device unchanged.
-function mktEntry(data: unknown, hash: string, stale = false): CacheEntry<unknown> {
-  return { ...createEmptyEntry('mkt', NOW), data, hash, stale, fetchedAt: NOW.toISOString(), asOf: '2026-11-08T17:00:00.000Z' };
+// 'todo' has no display mapper yet, so its data reaches the device unchanged.
+function todoEntry(data: unknown, hash: string, stale = false): CacheEntry<unknown> {
+  return { ...createEmptyEntry('todo', NOW), data, hash, stale, fetchedAt: NOW.toISOString(), asOf: '2026-11-08T17:00:00.000Z' };
 }
 
 function fakeAggregator(entries: CacheEntry<unknown>[]) {
@@ -34,7 +34,7 @@ let hub: DeviceHub;
 let logs: string[];
 const open: WebSocket[] = [];
 
-async function start(overrides: Partial<DeviceHubDeps> = {}, entries = [mktEntry({ round: 21 }, 'h1')]) {
+async function start(overrides: Partial<DeviceHubDeps> = {}, entries = [todoEntry({ round: 21 }, 'h1')]) {
   const aggregator = fakeAggregator(entries);
   logs = [];
   server = createServer();
@@ -122,7 +122,7 @@ describe('messages', () => {
     assert.equal(snapshot.seq, 0);
     assert.equal(snapshot.epoch, 'e1');
     if (snapshot.type === 'snapshot') {
-      assert.deepEqual(snapshot.sections.mkt, {
+      assert.deepEqual(snapshot.sections.todo, {
         data: { round: 21 },
         hash: hashData({ round: 21 }),
         asOf: '2026-11-08T17:00:00.000Z',
@@ -147,8 +147,8 @@ describe('messages', () => {
     await opened(socket);
     await until(() => messages.length === 1);
 
-    aggregator.emit(mktEntry({ round: 22 }, 'h2'));
-    aggregator.emit(mktEntry({ round: 23 }, 'h3'));
+    aggregator.emit(todoEntry({ round: 22 }, 'h2'));
+    aggregator.emit(todoEntry({ round: 23 }, 'h3'));
     await until(() => messages.length === 3);
 
     assert.deepEqual(messages.slice(1).map((m) => [m.type, m.seq]), [['section', 1], ['section', 2]]);
@@ -160,8 +160,8 @@ describe('messages', () => {
     await opened(socket);
     await until(() => messages.length === 1);
 
-    aggregator.emit(mktEntry({ round: 21 }, 'a-different-cache-hash'));
-    aggregator.emit(mktEntry({ round: 22 }, 'h2'));
+    aggregator.emit(todoEntry({ round: 21 }, 'a-different-cache-hash'));
+    aggregator.emit(todoEntry({ round: 22 }, 'h2'));
     await until(() => messages.length === 2);
 
     assert.deepEqual([messages[1]?.type, messages[1]?.seq], ['section', 1]);
@@ -173,14 +173,14 @@ describe('messages', () => {
     await opened(socket);
     await until(() => messages.length === 1);
 
-    aggregator.emit(mktEntry({ round: 21 }, 'h1', true));
+    aggregator.emit(todoEntry({ round: 21 }, 'h1', true));
     await until(() => messages.length === 2);
     assert.equal(messages[1]?.type === 'section' && messages[1].section.stale, true);
   });
 
   test('resume with the current epoch and seq: no snapshot', async () => {
     const { url, aggregator } = await start();
-    aggregator.emit(mktEntry({ round: 22 }, 'h2'));
+    aggregator.emit(todoEntry({ round: 22 }, 'h2'));
     const { socket, messages } = connect(url, { authorization: `Bearer ${KEY}`, 'x-resume': 'e1:1' });
     await opened(socket);
     await until(() => messages.length === 1);
@@ -189,7 +189,7 @@ describe('messages', () => {
 
   test('resume after missing an update: snapshot', async () => {
     const { url, aggregator } = await start();
-    aggregator.emit(mktEntry({ round: 22 }, 'h2'));
+    aggregator.emit(todoEntry({ round: 22 }, 'h2'));
     const { socket, messages } = connect(url, { authorization: `Bearer ${KEY}`, 'x-resume': 'e1:0' });
     await opened(socket);
     await until(() => messages.length === 1);

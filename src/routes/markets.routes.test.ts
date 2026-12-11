@@ -16,9 +16,10 @@ const TEST_PASSWORD = 'test-password-123';
 
 const now = new Date('2026-12-11T10:00:00.000Z');
 const stocks = [{ symbol: 'MTNGH', name: 'MTN Ghana', board: 'Main', price: 6.51, change: 0.06, changePercent: 0.93, volume: 556819 }];
-const mktEntry = { ...createEmptyEntry<MarketsSection>('mkt', now), data: { stocks: { date: '2026-12-10', stocks } } };
+const mktEntry = { ...createEmptyEntry<MarketsSection>('mkt', now), data: { stocks: { date: '2026-12-10', stocks }, watchlist: [] } };
 
 let withData: { server: Server; baseUrl: string };
+let watchlistChanges = 0;
 let empty: { server: Server; baseUrl: string };
 
 async function login(baseUrl: string): Promise<string> {
@@ -36,7 +37,7 @@ describe('markets routes (MongoDB)', () => {
   const { isConnected, requireDb } = useTestDatabase('markets-routes');
 
   before(async () => {
-    withData = await listen(createApp(fakeAppDeps([mktEntry])));
+    withData = await listen(createApp(fakeAppDeps([mktEntry], { onWatchlistChanged: () => watchlistChanges++ })));
     empty = await listen(createApp(fakeAppDeps([createEmptyEntry('mkt', now)])));
   });
 
@@ -46,6 +47,7 @@ describe('markets routes (MongoDB)', () => {
   });
 
   beforeEach(async () => {
+    watchlistChanges = 0;
     mock.method(console, 'warn', () => {});
     mock.method(console, 'error', () => {});
     if (isConnected()) {
@@ -100,6 +102,7 @@ describe('markets routes (MongoDB)', () => {
 
     assert.equal(res.status, 200);
     assert.deepEqual(((await res.json()) as ApiSuccess<Watchlist>).data, { tickers: ['MTNGH'], updatedAt: '2026-12-11T12:00:00.000Z' });
+    assert.equal(watchlistChanges, 1);
   });
 
   test('PUT /watchlist with a ticker that is not trading returns 400 and names it', async (t) => {
@@ -111,6 +114,7 @@ describe('markets routes (MongoDB)', () => {
     assert.equal(body.error.code, 'VALIDATION');
     assert.match(JSON.stringify(body.error.details), /Not trading on the GSE: FAKECO/);
     assert.equal(await WatchlistModel.countDocuments(), 0);
+    assert.equal(watchlistChanges, 0);
   });
 
   test('PUT /watchlist adding a ticker before the first fetch returns 503', async (t) => {

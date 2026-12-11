@@ -15,7 +15,7 @@ import { SECTION_KEYS, type CacheEntry } from '@/types/section.js';
 const TEST_PASSWORD = 'test-password-123';
 
 const entry: CacheEntry<unknown> = {
-  key: 'mkt',
+  key: 'todo',
   data: { price: 1 },
   hash: null,
   fetchedAt: '2026-12-11T10:00:00.000Z',
@@ -76,9 +76,9 @@ describe('display routes (MongoDB)', () => {
 
     assert.equal(res.status, 200);
     assert.equal(body.data.generatedAt, '2026-12-11T12:00:00.000Z');
-    assert.deepEqual(Object.keys(body.data.sections), ['mkt']);
-    assert.equal(body.data.sections.mkt?.fetchedAt, entry.fetchedAt);
-    assert.equal(body.data.sections.mkt?.stale, false);
+    assert.deepEqual(Object.keys(body.data.sections), ['todo']);
+    assert.equal(body.data.sections.todo?.fetchedAt, entry.fetchedAt);
+    assert.equal(body.data.sections.todo?.stale, false);
   });
 
   function putConfig(cookie: string, body: unknown): Promise<Response> {
