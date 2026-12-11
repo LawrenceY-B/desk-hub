@@ -6,6 +6,7 @@ import { env } from '@/config/env.js';
 import { createDeviceHub, DEVICE_PATH } from '@/device/device-hub.js';
 import { createF1Provider } from '@/providers/f1.provider.js';
 import { authenticateDevice, isDeviceActive, markDeviceSeen } from '@/services/device.service.js';
+import { getDisplayConfig } from '@/services/display-config.service.js';
 
 const HEARTBEAT_MS = 30_000;
 
@@ -24,13 +25,18 @@ for (const entry of aggregator.getAll()) {
   console.log(`Section ${entry.key}: ${cached}, next run ${entry.nextRunAt}`);
 }
 
-const app = createApp({ aggregator, now: () => new Date() });
+const app = createApp({
+  aggregator,
+  now: () => new Date(),
+  onConfigChanged: (config) => deviceHub.sendConfig(config),
+});
 const server = createServer(app);
 
 const pendingWrites = new Set<Promise<void>>();
 
 const deviceHub = createDeviceHub(server, {
   aggregator,
+  config: await getDisplayConfig(),
   authenticate: authenticateDevice,
   isActive: isDeviceActive,
   onSeen: (device) => {

@@ -3,9 +3,10 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { z } from 'zod';
-import type { DeviceHub, DeviceHubDeps, DeviceIdentity, ServerMessage } from '@/types/device.js';
+import type { DeviceConfig, DeviceHub, DeviceHubDeps, DeviceIdentity, ServerMessage } from '@/types/device.js';
+import type { DisplayConfig } from '@/types/display.js';
 import type { CacheEntry, SectionKey } from '@/types/section.js';
-import { buildSnapshot, toSectionPayload } from './payload.js';
+import { buildSnapshot, toDeviceConfig, toSectionPayload } from './payload.js';
 
 export const DEVICE_PATH = '/device';
 const MAX_INCOMING_BYTES = 16 * 1024;
@@ -33,11 +34,16 @@ export function createDeviceHub(server: Server, deps: DeviceHubDeps): DeviceHub 
   const clients = new Map<string, Client>();
   const lastSent = new Map<SectionKey, string>();
   let seq = 0;
+  let config: DeviceConfig = toDeviceConfig(deps.config);
 
   for (const entry of deps.aggregator.getAll()) lastSent.set(entry.key, sentKey(toSectionPayload(entry)));
 
   function send(socket: WebSocket, message: ServerMessage): void {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  }
+
+  function broadcast(message: ServerMessage): void {
+    for (const client of clients.values()) send(client.socket, message);
   }
 
   function reject(socket: Duplex, status: string): void {
@@ -79,7 +85,7 @@ export function createDeviceHub(server: Server, deps: DeviceHubDeps): DeviceHub 
     if (resume === `${epoch}:${seq}`) {
       send(socket, { type: 'resume', epoch, seq, generatedAt: now.toISOString() });
     } else {
-      send(socket, buildSnapshot(deps.aggregator.getAll(), epoch, seq, now));
+      send(socket, buildSnapshot(deps.aggregator.getAll(), config, epoch, seq, now));
     }
 
     socket.on('pong', () => {
@@ -124,15 +130,17 @@ export function createDeviceHub(server: Server, deps: DeviceHubDeps): DeviceHub 
     lastSent.set(entry.key, key);
 
     seq++;
-    const message: ServerMessage = {
-      type: 'section',
-      epoch,
-      seq,
-      generatedAt: deps.now().toISOString(),
-      key: entry.key,
-      section,
-    };
-    for (const client of clients.values()) send(client.socket, message);
+    broadcast({ type: 'section', epoch, seq, generatedAt: deps.now().toISOString(), key: entry.key, section });
+  }
+
+  // seq moves even for config so a device that missed this change can't resume past it.
+  function sendConfig(next: DisplayConfig): void {
+    const nextConfig = toDeviceConfig(next);
+    if (nextConfig.sections.join() === config.sections.join()) return;
+    config = nextConfig;
+
+    seq++;
+    broadcast({ type: 'config.changed', epoch, seq, generatedAt: deps.now().toISOString(), config });
   }
 
   function heartbeat(): void {
@@ -192,6 +200,7 @@ export function createDeviceHub(server: Server, deps: DeviceHubDeps): DeviceHub 
     },
 
     connectedDevices: () => [...clients.values()].map((c) => c.device),
+    sendConfig,
   };
 }
 

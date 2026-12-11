@@ -33,7 +33,7 @@ describe('buildWebSnapshot', () => {
     const web = buildWebSnapshot(entries, now);
 
     assert.equal(web.generatedAt, now.toISOString());
-    assert.deepEqual(web.sections, buildSnapshot(entries, 'e', 0, now).sections);
+    assert.deepEqual(web.sections, buildSnapshot(entries, { sections: [] }, 'e', 0, now).sections);
     assert.equal(web.sections.todo?.data, null);
     assert.equal(web.sections.todo?.hash, null);
     assert.equal(web.sections.todo?.stale, true);

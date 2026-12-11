@@ -1,8 +1,10 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
+import { getDisplayConfig, saveDisplayConfig } from '@/services/display-config.service.js';
 import { buildWebSnapshot } from '@/services/display.service.js';
 import type { DisplayDeps } from '@/types/display.js';
 import { SECTION_KEYS } from '@/types/section.js';
+import { ApiError } from '@/utils/errors.js';
 import { sendSuccess } from '@/utils/response.js';
 
 export const DisplayConfigBody = z
@@ -31,5 +33,20 @@ export const DisplayConfigBody = z
 export function createSnapshotController(deps: DisplayDeps): RequestHandler {
   return (_req, res) => {
     sendSuccess(res, buildWebSnapshot(deps.aggregator.getAll(), deps.now()));
+  };
+}
+
+export const getConfigController: RequestHandler = async (_req, res) => {
+  sendSuccess(res, await getDisplayConfig());
+};
+
+export function createPutConfigController(deps: DisplayDeps): RequestHandler {
+  return async (req, res) => {
+    const body = DisplayConfigBody.safeParse(req.body);
+    if (!body.success) throw new ApiError(400, 'VALIDATION', 'Invalid request body', body.error.issues);
+
+    const config = await saveDisplayConfig(body.data.sections, deps.now());
+    deps.onConfigChanged(config);
+    sendSuccess(res, config);
   };
 }

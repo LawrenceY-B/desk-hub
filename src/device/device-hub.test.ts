@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, test } from 'node:test';
 import { WebSocket } from 'ws';
+import { defaultSections } from '@/services/display-config.service.js';
 import { createEmptyEntry } from '@/services/section-cache.service.js';
 import type { DeviceHub, DeviceHubDeps, ServerMessage } from '@/types/device.js';
 import type { CacheEntry } from '@/types/section.js';
@@ -39,6 +40,7 @@ async function start(overrides: Partial<DeviceHubDeps> = {}, entries = [mktEntry
   server = createServer();
   hub = createDeviceHub(server, {
     aggregator,
+    config: { sections: defaultSections(), updatedAt: null },
     authenticate: async (key) => (key === KEY ? { id: 'd1', name: 'Desk' } : null),
     heartbeatMs: 60_000,
     now: () => NOW,
@@ -290,6 +292,70 @@ describe('connections', () => {
     const code = closed(socket);
     await hub.close();
     assert.equal(await code, 1001);
-    hub = { close: async () => {}, connectedDevices: () => [] };
+    hub = { close: async () => {}, connectedDevices: () => [], sendConfig: () => {} };
+  });
+});
+
+describe('config', () => {
+  const onlyF1AndMkt = {
+    sections: [
+      { key: 'f1' as const, enabled: true },
+      { key: 'mkt' as const, enabled: true },
+      ...defaultSections().filter((s) => s.key !== 'f1' && s.key !== 'mkt').map((s) => ({ ...s, enabled: false })),
+    ],
+    updatedAt: NOW.toISOString(),
+  };
+
+  test('the snapshot carries the enabled sections in order', async () => {
+    const { url } = await start({ config: onlyF1AndMkt });
+    const { socket, messages } = connect(url);
+    await opened(socket);
+    await until(() => messages.length === 1);
+
+    const snapshot = messages[0]!;
+    assert.equal(snapshot.type === 'snapshot' && snapshot.v, 3);
+    assert.deepEqual(snapshot.type === 'snapshot' && snapshot.config, { sections: ['f1', 'mkt'] });
+  });
+
+  test('sendConfig pushes config.changed with the next seq', async () => {
+    const { url } = await start();
+    const { socket, messages } = connect(url);
+    await opened(socket);
+    await until(() => messages.length === 1);
+
+    hub.sendConfig(onlyF1AndMkt);
+    await until(() => messages.length === 2);
+
+    assert.deepEqual(messages[1], {
+      type: 'config.changed',
+      epoch: 'e1',
+      seq: 1,
+      generatedAt: NOW.toISOString(),
+      config: { sections: ['f1', 'mkt'] },
+    });
+  });
+
+  test('a change the display cannot see is not pushed', async () => {
+    const { url } = await start({ config: onlyF1AndMkt });
+    const { socket, messages } = connect(url);
+    await opened(socket);
+    await until(() => messages.length === 1);
+
+    const reordersDisabled = { ...onlyF1AndMkt, sections: [...onlyF1AndMkt.sections.slice(0, 2), ...onlyF1AndMkt.sections.slice(2).reverse()] };
+    hub.sendConfig(reordersDisabled);
+    hub.sendConfig({ ...onlyF1AndMkt, sections: [onlyF1AndMkt.sections[1]!, onlyF1AndMkt.sections[0]!, ...onlyF1AndMkt.sections.slice(2)] });
+    await until(() => messages.length === 2);
+
+    assert.deepEqual(messages.map((m) => [m.type, m.seq]), [['snapshot', 0], ['config.changed', 1]]);
+  });
+
+  test('a device that missed a config change gets a snapshot with the new config', async () => {
+    const { url } = await start();
+    hub.sendConfig(onlyF1AndMkt);
+    const { socket, messages } = connect(url, { authorization: `Bearer ${KEY}`, 'x-resume': 'e1:0' });
+    await opened(socket);
+    await until(() => messages.length === 1);
+
+    assert.deepEqual(messages[0]?.type === 'snapshot' && messages[0].config, { sections: ['f1', 'mkt'] });
   });
 });

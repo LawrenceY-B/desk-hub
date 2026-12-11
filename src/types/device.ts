@@ -1,4 +1,5 @@
 import type { Aggregator } from '@/types/aggregator.js';
+import type { DisplayConfig } from '@/types/display.js';
 import type { SectionKey } from '@/types/section.js';
 
 export interface DeviceIdentity {
@@ -35,10 +36,14 @@ interface ServerMessageBase {
   generatedAt: string;
 }
 
+export interface DeviceConfig {
+  sections: SectionKey[];
+}
+
 export interface SnapshotMessage extends ServerMessageBase {
   type: 'snapshot';
   v: number;
-  config: null;
+  config: DeviceConfig;
   sections: SectionsPayload;
 }
 
@@ -52,10 +57,16 @@ export interface ResumeMessage extends ServerMessageBase {
   type: 'resume';
 }
 
-export type ServerMessage = SnapshotMessage | SectionMessage | ResumeMessage;
+export interface ConfigChangedMessage extends ServerMessageBase {
+  type: 'config.changed';
+  config: DeviceConfig;
+}
+
+export type ServerMessage = SnapshotMessage | SectionMessage | ResumeMessage | ConfigChangedMessage;
 
 export interface DeviceHubDeps {
   aggregator: Pick<Aggregator, 'getAll' | 'on' | 'off'>;
+  config: DisplayConfig;
   authenticate: (key: string) => Promise<DeviceIdentity | null>;
   onSeen?: (device: DeviceIdentity) => void;
   isActive?: (deviceId: string) => Promise<boolean>;
@@ -68,4 +79,5 @@ export interface DeviceHubDeps {
 export interface DeviceHub {
   close(): Promise<void>;
   connectedDevices(): DeviceIdentity[];
+  sendConfig(config: DisplayConfig): void;
 }

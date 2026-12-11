@@ -82,4 +82,5 @@ export interface DisplayConfigRecord {
 export interface DisplayDeps {
   aggregator: Pick<Aggregator, 'getAll'>;
   now: () => Date;
+  onConfigChanged: (config: DisplayConfig) => void;
 }
