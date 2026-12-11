@@ -49,3 +49,8 @@ export interface TodoProviderDeps {
   getTodoSection: (now: Date) => Promise<TodoSection>;
   now: () => Date;
 }
+
+export interface TasksDeps {
+  now: () => Date;
+  onTasksChanged: () => void;
+}

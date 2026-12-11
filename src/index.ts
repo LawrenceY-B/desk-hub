@@ -9,6 +9,7 @@ import { createMarketsProvider } from '@/providers/markets.provider.js';
 import { createTodoProvider } from '@/providers/todo.provider.js';
 import { authenticateDevice, isDeviceActive, markDeviceSeen } from '@/services/device.service.js';
 import { getDisplayConfig } from '@/services/display-config.service.js';
+import type { SectionKey } from '@/types/section.js';
 
 const HEARTBEAT_MS = 30_000;
 
@@ -27,15 +28,18 @@ for (const entry of aggregator.getAll()) {
   console.log(`Section ${entry.key}: ${cached}, next run ${entry.nextRunAt}`);
 }
 
+function refreshSection(key: SectionKey): void {
+  aggregator.refresh(key).catch((err: unknown) => {
+    console.error(`Could not refresh ${key}: ${err instanceof Error ? err.message : String(err)}`);
+  });
+}
+
 const app = createApp({
   aggregator,
   now: () => new Date(),
   onConfigChanged: (config) => deviceHub.sendConfig(config),
-  onWatchlistChanged: () => {
-    aggregator.refresh('mkt').catch((err: unknown) => {
-      console.error(`Could not refresh mkt after a watchlist change: ${err instanceof Error ? err.message : String(err)}`);
-    });
-  },
+  onWatchlistChanged: () => refreshSection('mkt'),
+  onTasksChanged: () => refreshSection('todo'),
 });
 const server = createServer(app);
 

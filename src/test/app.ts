@@ -8,6 +8,7 @@ export function fakeAppDeps(entries: CacheEntry<unknown>[] = [], overrides: Part
     now: () => now,
     onConfigChanged: () => {},
     onWatchlistChanged: () => {},
+    onTasksChanged: () => {},
     ...overrides,
   };
 }

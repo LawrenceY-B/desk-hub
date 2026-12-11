@@ -1,5 +1,6 @@
 import type { DisplayDeps } from '@/types/display.js';
 import type { MarketsDeps } from '@/types/markets.js';
+import type { TasksDeps } from '@/types/task.js';
 
 export interface ApiSuccess<T> {
   success: true;
@@ -24,4 +25,4 @@ export interface SuccessOptions {
   status?: number;
 }
 
-export type AppDeps = DisplayDeps & MarketsDeps;
+export type AppDeps = DisplayDeps & MarketsDeps & TasksDeps;
