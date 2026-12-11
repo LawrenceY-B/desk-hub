@@ -4,6 +4,7 @@ import { after, afterEach, before, beforeEach, describe, mock, test } from 'node
 import { createApp } from '@/app.js';
 import { SessionModel } from '@/models/session.model.js';
 import { useTestDatabase } from '@/test/db.js';
+import { fakeAppDeps } from '@/test/app.js';
 import { close, listen } from '@/test/http.js';
 import type { ApiFailure, ApiSuccess } from '@/types/api.js';
 
@@ -31,7 +32,7 @@ describe('auth routes (MongoDB)', () => {
   const { isConnected, requireDb } = useTestDatabase('auth-routes');
 
   before(async () => {
-    ({ server, baseUrl } = await listen(createApp()));
+    ({ server, baseUrl } = await listen(createApp(fakeAppDeps())));
   });
 
   after(() => close(server));
@@ -130,7 +131,7 @@ describe('auth routes (MongoDB)', () => {
 
     // A fresh app per test, so each starts with an empty limiter.
     beforeEach(async () => {
-      ({ server: limitedServer, baseUrl: limitedUrl } = await listen(createApp()));
+      ({ server: limitedServer, baseUrl: limitedUrl } = await listen(createApp(fakeAppDeps())));
     });
 
     afterEach(() => close(limitedServer));

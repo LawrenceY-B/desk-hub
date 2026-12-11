@@ -1,3 +1,5 @@
+import type { Aggregator } from '@/types/aggregator.js';
+import type { SectionsPayload } from '@/types/device.js';
 import type { SectionKey } from '@/types/section.js';
 import type { Point } from '@/types/track.js';
 
@@ -50,3 +52,13 @@ export interface F1Display {
 
 export type DisplayMapper = (data: unknown) => unknown;
 export type DisplayMappers = Partial<Record<SectionKey, DisplayMapper>>;
+
+export interface WebSnapshot {
+  generatedAt: string;
+  sections: SectionsPayload;
+}
+
+export interface DisplayDeps {
+  aggregator: Pick<Aggregator, 'getAll'>;
+  now: () => Date;
+}

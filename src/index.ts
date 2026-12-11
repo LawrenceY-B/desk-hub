@@ -24,7 +24,7 @@ for (const entry of aggregator.getAll()) {
   console.log(`Section ${entry.key}: ${cached}, next run ${entry.nextRunAt}`);
 }
 
-const app = createApp();
+const app = createApp({ aggregator, now: () => new Date() });
 const server = createServer(app);
 
 const pendingWrites = new Set<Promise<void>>();

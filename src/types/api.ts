@@ -1,3 +1,5 @@
+import type { DisplayDeps } from '@/types/display.js';
+
 export interface ApiSuccess<T> {
   success: true;
   data: T;
@@ -20,3 +22,5 @@ export interface SuccessOptions {
   meta?: ApiSuccess<unknown>['meta'];
   status?: number;
 }
+
+export type AppDeps = DisplayDeps;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import { after, before, beforeEach, describe, mock, test } from 'node:test';
+import { fakeAppDeps } from '@/test/app.js';
 import { close, listen } from '@/test/http.js';
 import type { ApiFailure } from '@/types/api.js';
 import { createApp } from './app.js';
@@ -9,7 +10,7 @@ let server: Server;
 let baseUrl: string;
 
 before(async () => {
-  ({ server, baseUrl } = await listen(createApp()));
+  ({ server, baseUrl } = await listen(createApp(fakeAppDeps())));
 });
 
 after(() => close(server));
