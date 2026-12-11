@@ -1,5 +1,6 @@
 import { env } from '@/config/env.js';
 import { RateLimitError } from '@/utils/errors.js';
+import { parseRetryAfter } from '@/utils/retry-after.js';
 import type {
     JolpicaCircuitsResponse,
     JolpicaRacesResponse,
@@ -9,7 +10,6 @@ import type {
 
 const BASE_URL = env.JOLPICA_BASE_URL;
 const USER_AGENT = env.USER_AGENT;
-const DEFAULT_RETRY_MS = 60_000;
 // Jolpica pages by result rows (30 by default, 100 at most), not by races.
 const PAGE = '?limit=100';
 
@@ -18,17 +18,6 @@ export class JolpicaRateLimitError extends RateLimitError {
         super(`Jolpica rate limited until ${retryAt.toISOString()}`, retryAt);
         this.name = 'JolpicaRateLimitError';
     }
-}
-
-function parseRetryAfter(header: string | null): Date {
-    const now = Date.now();
-    if (header) {
-        const seconds = Number(header);
-        if (Number.isFinite(seconds)) return new Date(now + seconds * 1000);
-        const at = Date.parse(header);
-        if (!Number.isNaN(at)) return new Date(at);
-    }
-    return new Date(now + DEFAULT_RETRY_MS);
 }
 
 async function jolpicaGet<T>(path: string): Promise<T> {
