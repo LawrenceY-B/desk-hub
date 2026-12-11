@@ -43,7 +43,7 @@ Rule: only the backend talks to third parties and holds secrets. The display and
 
 - **Providers:** one `SectionProvider` per source with `fetch(config)` (returns clean, display-ready data) and `nextRunAt()` (when to refresh).
 - **Cache:** per section `{ data, fetchedAt, asOf, stale, hash }`. Never overwrite good data with an error; mark `stale` and retry with backoff. Push to the device only when the hash changes.
-- **Payload:** `{ v, seq, generatedAt, config, sections: { mkt, f1, fc, nba, todo, dev, play } }`. Send timestamps, not countdowns. Precompute things the device shouldn't (track points, positions, biggest gain).
+- **Payload (v3):** `{ v, seq, generatedAt, config: { sections: [enabled keys in order] }, sections: { mkt, f1, fc, nba, todo, dev, play } }`. Send timestamps, not countdowns. Precompute things the device shouldn't (track points, positions, biggest gain).
 - **Device API:** device connects to `/device` with its device key; server sends a snapshot, then `section`, `config.changed`, `jarvis.confirm`, `alert.*`, `screen.wake`. Device sends `task.done`, `jarvis.answer`, `ack`. Heartbeat ~30s, reconnect with backoff, resume by `seq`.
 - **Jarvis tool tiers:** read-only runs immediately; anything that creates something needs a confirmation on the display; anything that acts as the user or costs money needs an exact confirmation plus an audit log.
 
@@ -65,7 +65,7 @@ Rule: only the backend talks to third parties and holds secrets. The display and
 7. ✅ F1 MCP tools (same structure as the `lyb-cedi-market` MCP server)
 8. ✅ Test in Claude Desktop
 
-Then: web API v1 (✅ auth; display config and snapshot ← **start here**; watchlist; tasks) → Jarvis text chat → Siri Shortcut endpoint.
+Then: web API v1 (✅ auth; ✅ display config and snapshot; watchlist ← **start here**; tasks) → Jarvis text chat → Siri Shortcut endpoint.
 
 ## Project layout
 
@@ -97,10 +97,14 @@ Node 22+, TypeScript 6, ESM (`"type": "module"`, NodeNext). Express 5, Mongoose 
 
 ## Status
 
-Steps 1–8 done. Step 6's `config.changed`, `jarvis.*`, `alert.*` and `task.done` wait for the web API and Jarvis. Web API v1 auth is done; next: display config and snapshot, then watchlist, then tasks.
+Steps 1–8 done. Step 6's `jarvis.*`, `alert.*` and `task.done` wait for the web API and Jarvis. Web API v1 auth, display snapshot and display config are done; next: watchlist, then tasks.
 
 API notes: `sendSuccess(res, data, { meta, status })` builds the success envelope; throw `ApiError(status, code, message, details?)` for errors (zod issues go in `details`). The error handler keeps Express's own 4xx errors (bad JSON 400, body too large 413) and turns anything else into a generic 500 `INTERNAL`, logging the full error. Express 5 forwards errors thrown in async handlers.
 
 Auth notes: one user. `ADMIN_PASSWORD_HASH` (scrypt, `scrypt:<salt>:<hash>` base64url) lives in `.env`; `.env.test` holds the hash of `test-password-123`. Login creates a session: a random `dhs_` token in an httpOnly, SameSite=Lax `dh_session` cookie (Secure in production), with only its SHA-256 hash in the `sessions` collection, which expires after 30 days via a TTL index (`expiresAt` must be a `Date`). Routes: `POST /api/v1/auth/login`, `POST /logout` (idempotent), `GET /me`. Protect routers with `requireAuth`. Failed logins (401 only) are limited to 5 per 15 minutes, in memory. Before deploying behind a proxy, set `app.set('trust proxy', 1)` or the limiter sees one IP.
+
+App deps: `createApp(deps: AppDeps)` is required; `index.ts` passes the aggregator, `now` and `onConfigChanged`. Route factories and controllers that need deps are `create*(deps)` factories. Tests use `fakeAppDeps(entries?, overrides?)` from `src/test/app.ts`.
+
+Display notes (all behind `requireAuth`): `GET /api/v1/display/snapshot` returns `{ generatedAt, sections }` built with the device's `toSectionPayload`, so web and display can't drift (no `epoch`/`seq`). Config is one global document (`_id: 'display'`): `sections: [{ key, enabled }]`, order is array order, no brightness and no per-device config. `GET /config` returns a computed default (all enabled, `updatedAt: null`) without saving it; stored configs are normalized on read (removed keys dropped, new keys appended disabled). `PUT /config` validates with `DisplayConfigBody` (every key once, at least one enabled), saves, then calls `onConfigChanged`, which `index.ts` wires to `deviceHub.sendConfig`. The hub keeps the current config in memory, sends only changes the display can see as `config.changed`, and bumps `seq` for them so a resuming device can't skip one. Not handled yet: a stored config whose only enabled section was removed from the code normalizes to all disabled.
 
 MCP notes: SDK v2 (`@modelcontextprotocol/server`, client in devDependencies for tests). Six read-only F1 tools; current-season tools read the aggregator's Mongo cache via `services/f1-read.service.ts` and fall back to a live fetch. `connectDb` logs to stderr so it is safe over stdio. Register with the absolute node path and `--env-file` (Claude Desktop's PATH may resolve an old node): `node --env-file=<repo>/.env <repo>/build/mcp/stdio.js`; rebuild after changes.
