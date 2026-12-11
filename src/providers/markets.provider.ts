@@ -1,18 +1,23 @@
-import { fetchGseStocks } from '@/clients/treasury-bills.js';
+import { fetchGseMarket, fetchGseStocks, fetchTBills } from '@/clients/treasury-bills.js';
 import { getWatchlist } from '@/services/watchlist.service.js';
 import type { MarketsProviderDeps, MarketsSection } from '@/types/markets.js';
 import type { SectionProvider } from '@/types/section.js';
 import { nextRunAt as scheduleNextRun } from './markets.schedule.js';
 
-const defaultDeps: MarketsProviderDeps = { fetchGseStocks, getWatchlist };
+const defaultDeps: MarketsProviderDeps = { fetchGseStocks, fetchGseMarket, fetchTBills, getWatchlist };
 
 export function createMarketsProvider(deps: MarketsProviderDeps = defaultDeps): SectionProvider<MarketsSection> {
   return {
     key: 'mkt',
 
     async fetch() {
-      const [stocks, watchlist] = await Promise.all([deps.fetchGseStocks(), deps.getWatchlist()]);
-      return { data: { stocks, watchlist: watchlist.tickers }, asOf: `${stocks.date}T00:00:00.000Z` };
+      const [stocks, market, tbills, watchlist] = await Promise.all([
+        deps.fetchGseStocks(),
+        deps.fetchGseMarket(),
+        deps.fetchTBills(),
+        deps.getWatchlist(),
+      ]);
+      return { data: { stocks, market, tbills, watchlist: watchlist.tickers }, asOf: `${stocks.date}T00:00:00.000Z` };
     },
 
     nextRunAt(entry, now) {

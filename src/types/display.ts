@@ -1,5 +1,6 @@
 import type { Aggregator } from '@/types/aggregator.js';
 import type { SectionsPayload } from '@/types/device.js';
+import type { TBillTenor } from '@/types/markets.js';
 import type { SectionKey } from '@/types/section.js';
 import type { Point } from '@/types/track.js';
 
@@ -56,9 +57,24 @@ export interface MarketsDisplayRow {
   changePercent: number | null;
 }
 
+export interface MarketsDisplayIndex {
+  value: number | null;
+  changePercent: number | null;
+}
+
+export interface MarketsDisplayTBill {
+  tenor: TBillTenor;
+  rate: number | null;
+  change: number | null;
+  auctionDate: string;
+}
+
 export interface MarketsDisplay {
   date: string;
+  gseCI: MarketsDisplayIndex | null;
+  gseFSI: MarketsDisplayIndex | null;
   watchlist: MarketsDisplayRow[];
+  tbills: MarketsDisplayTBill[];
 }
 
 export type DisplayMapper = (data: unknown) => unknown;

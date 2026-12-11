@@ -15,13 +15,38 @@ export interface GseStockList {
   stocks: GseStock[];
 }
 
+export interface GseIndex {
+  value: number | null;
+  change: number | null;
+  changePercent: number | null;
+}
+
+export interface GseMarket {
+  date: string;
+  gseCI: GseIndex;
+  gseFSI: GseIndex;
+}
+
+export type TBillTenor = 91 | 182 | 364;
+
+export interface TBillRate {
+  tenor: TBillTenor;
+  auctionDate: string;
+  interestRate: number | null;
+  discountRate: number | null;
+}
+
 export interface MarketsSection {
   stocks: GseStockList;
   watchlist: string[];
+  market: GseMarket;
+  tbills: TBillRate[];
 }
 
 export interface MarketsProviderDeps {
   fetchGseStocks: () => Promise<GseStockList>;
+  fetchGseMarket: () => Promise<GseMarket>;
+  fetchTBills: () => Promise<TBillRate[]>;
   getWatchlist: () => Promise<{ tickers: string[] }>;
 }
 
