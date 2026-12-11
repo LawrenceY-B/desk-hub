@@ -6,6 +6,7 @@ import { env } from '@/config/env.js';
 import { createDeviceHub, DEVICE_PATH } from '@/device/device-hub.js';
 import { createF1Provider } from '@/providers/f1.provider.js';
 import { createMarketsProvider } from '@/providers/markets.provider.js';
+import { createTodoProvider } from '@/providers/todo.provider.js';
 import { authenticateDevice, isDeviceActive, markDeviceSeen } from '@/services/device.service.js';
 import { getDisplayConfig } from '@/services/display-config.service.js';
 
@@ -15,7 +16,7 @@ console.log(`Desk Hub backend starting (${env.NODE_ENV}, port ${env.PORT})`);
 
 await connectDb();
 
-const aggregator = createAggregator([createF1Provider(), createMarketsProvider()]);
+const aggregator = createAggregator([createF1Provider(), createMarketsProvider(), createTodoProvider()]);
 aggregator.on('section', (entry) => {
   console.log(`Section ${entry.key} updated (hash ${entry.hash}, stale ${entry.stale})`);
 });

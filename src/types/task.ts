@@ -44,3 +44,8 @@ export interface TodoSection {
   openCount: number;
   tasks: DisplayTask[];
 }
+
+export interface TodoProviderDeps {
+  getTodoSection: (now: Date) => Promise<TodoSection>;
+  now: () => Date;
+}
