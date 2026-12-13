@@ -8,6 +8,7 @@ const EnvSchema = z.object({
   GSE_API_URL: z.url().default('https://treasury-bills.onrender.com'),
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\/.+/, 'must start with mongodb:// or mongodb+srv://'),
   ADMIN_PASSWORD_HASH: z.string().regex(/^scrypt:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{86}$/, 'must be a valid scrypt hash'),
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

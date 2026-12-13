@@ -22,6 +22,7 @@
     "mcp:start": "node --env-file-if-exists=.env build/mcp/stdio.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "cookie-parser": "^1.4.7",
     "express": "^5.3.0",
